@@ -67,6 +67,13 @@ func main() {
 		}()
 	}
 
+	switch cfg.Queue.Driver {
+	case "nats", "pg":
+	default:
+		log.Fatalf("queue.driver: unknown value %q (want %q or %q) — refusing to start with an unconfigured queue",
+			cfg.Queue.Driver, "nats", "pg")
+	}
+
 	if cfg.Migration.Auto {
 		runMigration(cfg)
 	}
