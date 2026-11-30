@@ -373,6 +373,10 @@ For Helm TLS, use `config.tls.existingSecret` and the gateway CA settings. mTLS 
 
 Use private dependency credentials, explicit API-key scopes and your own persistence/backup policy. [SECURITY.md](SECURITY.md) describes security reporting; the [configuration values](deployments/helm/janus-core/values.yaml) define the deployment options.
 
+## Janus Enterprise
+
+Need SSO, audit export to your SIEM, fleet metering and a web console for production? [Janus Enterprise](https://janusa2a.com/enterprise.html) adds the management plane on top of open-source Core — self-hosted, offline-licensed (no phone-home), with per-user attribution and transparent fleet pricing.
+
 ## Verification
 
 **Real-dependency scenarios** · **six faults × three SDK languages** · **deployment and recovery drills**

@@ -372,6 +372,10 @@ Helm TLS 使用 `config.tls.existingSecret` 和 gateway CA 配置；mTLS 还需�
 
 生产环境使用私有依赖凭据、明确的 API Key scopes，以及自己的持久化与备份策略。[SECURITY.md](SECURITY.md) 说明安全问题反馈方式，[values 文件](deployments/helm/janus-core/values.yaml) 列出部署选项。
 
+## Janus 企业版
+
+生产环境需要 SSO、审计导出到 SIEM、舰队计量与 Web 控制台？[Janus 企业版](https://janusa2a.com/zh/enterprise.html) 在开源 Core 之上提供管理平面——私有化部署、离线授权（零回传），操作归因到真实用户，舰队定价透明。
+
 ## 验证
 
 **真实依赖场景** · **三语言 × 六故障 SDK 矩阵** · **部署与灾备演练**
