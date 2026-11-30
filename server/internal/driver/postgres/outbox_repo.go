@@ -378,3 +378,22 @@ func scanOutboxEntries(rows pgx.Rows) ([]OutboxEntry, error) {
 	}
 	return entries, rows.Err()
 }
+
+// DeletePublishedBefore deletes at most limit fully delivered (status
+// 'published') and fully projected (projected_at set) rows older than
+// olderThan. Rows in flight and dead letters are never touched: pending
+// rows still owe a delivery, dead rows await operator replay or discard.
+func (r *OutboxRepo) DeletePublishedBefore(ctx context.Context, olderThan time.Time, limit int) (int64, error) {
+	tag, err := r.pool.Exec(ctx,
+		`DELETE FROM outbox_events
+		 WHERE id IN (
+			SELECT id FROM outbox_events
+			WHERE status = 'published' AND projected_at IS NOT NULL AND created_at < $1
+			LIMIT $2
+		 )`,
+		olderThan, limit)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}

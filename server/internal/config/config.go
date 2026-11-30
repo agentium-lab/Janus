@@ -193,6 +193,11 @@ type OutboxConfig struct {
 	BatchSize      int    `mapstructure:"batch_size"`
 	LeaseDuration  string `mapstructure:"lease_duration"`
 	MaxAttempts    int    `mapstructure:"max_attempts"`
+	// RetentionDays deletes published (and projected) outbox rows older than
+	// this many days. 0 keeps every row forever (the historical behavior).
+	// Janus Enterprise's fleet-meter rebuild reads a 30-day window from this
+	// table: do not configure below 35 when Enterprise is deployed.
+	RetentionDays int `mapstructure:"retention_days"`
 }
 
 func Load() *Config {

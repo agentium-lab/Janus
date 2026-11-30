@@ -73,6 +73,10 @@ func main() {
 		log.Fatalf("queue.driver: unknown value %q (want %q or %q) — refusing to start with an unconfigured queue",
 			cfg.Queue.Driver, "nats", "pg")
 	}
+	if cfg.Outbox.RetentionDays < 0 {
+		log.Fatalf("outbox.retention_days: %d is negative — use 0 to keep every row forever, or a positive day count >= 35 when Janus Enterprise is deployed (its fleet-meter billing reads a 30-day window from this table)",
+			cfg.Outbox.RetentionDays)
+	}
 
 	if cfg.Migration.Auto {
 		runMigration(cfg)
@@ -335,6 +339,16 @@ func main() {
 	auditH.WithReplayer(auditProjector).WithOutboxRetryReviver(outboxRepo)
 	go auditProjector.WithInterval(outboxInterval).WithBatchSize(cfg.Outbox.BatchSize).Start(context.Background())
 	defer auditProjector.Stop()
+
+	// Optional retention janitor (outbox.retention_days > 0): deletes fully
+	// delivered and projected rows older than the window. Disabled by
+	// default; Enterprise deployments must keep the window >= 35 days (the
+	// fleet-meter billing rebuild reads 30 days from this table).
+	if cfg.Outbox.RetentionDays > 0 {
+		retentionJanitor := outbox.NewRetentionJanitor(outboxRepo, cfg.Outbox.RetentionDays)
+		go retentionJanitor.Start(context.Background())
+		defer retentionJanitor.Stop()
+	}
 
 	// Dead/quarantined entries are NOT auto-revived: a poison message would
 	// retry forever at a fixed cadence. Recovery is manual via

@@ -75,6 +75,8 @@ outbox:
   batch_size: 50          # 高写入场景调大（GA-11 满档用 1000）
   lease_duration: 60s
   max_attempts: 10
+  retention_days: 0       # 0=永久保留（默认）。>0 时每日清理已送达且已投影的旧行；
+                          # 部署了 Janus Enterprise 时不得低于 35（其计费账本读取 30 天窗口）
 
 budget:
   rate_limit_failure_mode: fail-open   # fail-open | fail-closed（Redis 不可得时的限流策略）

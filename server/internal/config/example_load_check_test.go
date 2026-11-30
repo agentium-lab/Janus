@@ -39,6 +39,9 @@ func TestExampleYamlParsesThroughLoad(t *testing.T) {
 	if cfg.Outbox.WorkerInterval != "500ms" || cfg.Outbox.BatchSize != 50 || cfg.Outbox.MaxAttempts != 10 {
 		t.Fatalf("outbox: %+v", cfg.Outbox)
 	}
+	if cfg.Outbox.RetentionDays != 0 {
+		t.Fatalf("outbox.retention_days must default to 0 (keep forever) in the shipped example: %d", cfg.Outbox.RetentionDays)
+	}
 	if cfg.Budget.RateLimitFailureMode != "fail-open" || !cfg.Auth.Enabled || cfg.Mailbox.ReconcileInterval != "60s" {
 		t.Fatalf("budget/auth/mailbox: %+v %+v %+v", cfg.Budget, cfg.Auth, cfg.Mailbox)
 	}
