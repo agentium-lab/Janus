@@ -354,6 +354,8 @@ PostgreSQL 是状态、租约、Outbox 与结算的权威来源，可同时承�
 
 **生产：** [Helm Chart](deployments/helm/janus-core/) 使用你提供的外部依赖部署 Janus。先参考 [values 文件](deployments/helm/janus-core/values.yaml)，配置已确认可拉取的 `image.repository`/`image.tag`、PostgreSQL 地址与凭据、PG/NATS 队列选择、TLS 和 Redis 故障策略。租户/API Key 初始化与备份由部署方安排。
 
+长期运行的集群建议设置 `JANUS_OUTBOX_RETENTION_DAYS` 清理已送达的 outbox 行（默认 `0` 永久保留；部署了 Janus Enterprise 时取值 ≥ 35——其计费账本读取这张表的 30 天窗口）。
+
 ```bash
 cp deployments/helm/janus-core/values.yaml values.production.yaml
 ```

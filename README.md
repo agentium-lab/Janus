@@ -355,6 +355,8 @@ These constraints define the production path and are covered by lifecycle and re
 
 **Production:** The [Helm chart](deployments/helm/janus-core/) deploys Janus against dependencies you provide. Start from its [values file](deployments/helm/janus-core/values.yaml), set `image.repository`/`image.tag` to an image you have verified is available, configure PostgreSQL credentials, select PG or NATS delivery, and configure TLS and Redis policy. Tenant/API-key provisioning and backups are part of your deployment setup.
 
+For long-lived clusters, set `JANUS_OUTBOX_RETENTION_DAYS` to prune delivered outbox rows (default `0` keeps every row; use a value ≥ 35 when Janus Enterprise is deployed — its fleet-meter billing reads a 30-day window from this table).
+
 ```bash
 cp deployments/helm/janus-core/values.yaml values.production.yaml
 ```
