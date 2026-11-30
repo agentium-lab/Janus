@@ -97,8 +97,8 @@ func singleRowQuery(tenantID, scopes string) fakeAuthQueryFn {
 func boundAgentRowQuery(tenantID, scopes, boundAgent string) fakeAuthQueryFn {
 	return func(query string, args []driver.NamedValue) (driver.Rows, error) {
 		return &fakeAuthRows{
-			cols: []string{"tenant_id", "scopes", "bound_agent_id"},
-			vals: [][]driver.Value{{tenantID, scopes, boundAgent}},
+			cols: []string{"id", "tenant_id", "scopes", "bound_agent_id"},
+			vals: [][]driver.Value{{"fake-key-id", tenantID, scopes, boundAgent}},
 		}, nil
 	}
 }
@@ -157,8 +157,8 @@ func TestValidatePrincipal_QueryArgs(t *testing.T) {
 			gotArgs = append(gotArgs, a.Value)
 		}
 		return &fakeAuthRows{
-			cols: []string{"tenant_id", "scopes", "bound_agent_id"},
-			vals: [][]driver.Value{{"acme", "", ""}},
+			cols: []string{"id", "tenant_id", "scopes", "bound_agent_id"},
+			vals: [][]driver.Value{{"fake-key-id", "acme", "", ""}},
 		}, nil
 	})
 	v := NewAPIKeyValidator(db)

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -70,6 +71,23 @@ func TestMiddleware_ValidKey_SetsTenantContext(t *testing.T) {
 func TestNewAPIKeyValidator(t *testing.T) {
 	v := NewAPIKeyValidator(nil)
 	assert.NotNil(t, v)
+}
+
+func TestAPIKeyValidator_ShouldTouchThrottles(t *testing.T) {
+	v := NewAPIKeyValidator(nil)
+	now := time.Now()
+	if !v.shouldTouch("key-1", now) {
+		t.Fatal("first touch must pass")
+	}
+	if v.shouldTouch("key-1", now.Add(time.Second)) {
+		t.Fatal("touch within the interval must be throttled")
+	}
+	if !v.shouldTouch("key-2", now) {
+		t.Fatal("first touch of a different key must pass (independent throttling)")
+	}
+	if !v.shouldTouch("key-1", now.Add(lastUsedTouchInterval+time.Second)) {
+		t.Fatal("touch after the interval must pass")
+	}
 }
 
 func TestValidate_ShortKey(t *testing.T) {

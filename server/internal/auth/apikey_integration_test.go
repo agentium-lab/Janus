@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
+	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/assert"
@@ -63,6 +65,72 @@ func setupTestDB(t *testing.T) (*sql.DB, func()) {
 	}
 
 	return db, cleanup
+}
+
+// TestValidate_Integration_TouchesLastUsedThrottled proves the usage marker
+// semantics against a real api_keys table: the first validation persists it,
+// a validation within the touch interval does NOT rewrite it, and once the
+// throttle window expires the next validation updates it again.
+func TestValidate_Integration_TouchesLastUsedThrottled(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	db, cleanup := setupTestDB(t)
+	defer cleanup()
+
+	validator := NewAPIKeyValidator(db)
+	ctx := context.Background()
+
+	raw, prefix, keyHash, err := GenerateKey()
+	require.NoError(t, err)
+
+	_, err = db.ExecContext(ctx,
+		"INSERT INTO api_keys (tenant_id, key_hash, name, prefix) VALUES ($1, $2, $3, $4)",
+		"test-tenant", keyHash, "touch-key", prefix,
+	)
+	require.NoError(t, err)
+
+	var keyID string
+	require.NoError(t, db.QueryRowContext(ctx,
+		"SELECT id FROM api_keys WHERE prefix = $1", prefix).Scan(&keyID))
+
+	lastUsed := func() string {
+		var ts *string
+		require.NoError(t, db.QueryRowContext(ctx,
+			"SELECT to_char(last_used_at, 'YYYY-MM-DD HH24:MI:SS') FROM api_keys WHERE id = $1", keyID).Scan(&ts))
+		if ts == nil {
+			return ""
+		}
+		return *ts
+	}
+
+	_, err = validator.Validate(ctx, raw)
+	require.NoError(t, err)
+	first := lastUsed()
+	if first == "" {
+		t.Fatal("first validation must persist last_used_at")
+	}
+
+	// Backdate the marker, then validate again within the touch interval:
+	// the throttled path must leave the backdated value alone.
+	_, err = db.ExecContext(ctx, "UPDATE api_keys SET last_used_at = '2020-01-01 00:00:00+08' WHERE id = $1", keyID)
+	require.NoError(t, err)
+	_, err = validator.Validate(ctx, raw)
+	require.NoError(t, err)
+	if got := lastUsed(); got != "2020-01-01 00:00:00" {
+		t.Fatalf("validation within the touch interval rewrote last_used_at: %q (want the backdated value)", got)
+	}
+
+	// Expire the throttle window: the next validation must refresh it.
+	validator.mu.Lock()
+	validator.lastTouch[keyID] = time.Now().Add(-2 * lastUsedTouchInterval)
+	validator.mu.Unlock()
+	_, err = validator.Validate(ctx, raw)
+	require.NoError(t, err)
+	if got := lastUsed(); strings.HasPrefix(got, "2020-01-01") {
+		t.Fatalf("expired throttle must refresh last_used_at, got %q", got)
+	}
 }
 
 func TestValidate_Integration(t *testing.T) {

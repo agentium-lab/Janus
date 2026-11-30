@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 )
 
 type contextKey string
@@ -317,10 +319,17 @@ func hasAnyScope(p Principal, scopes []string) bool {
 
 type APIKeyValidator struct {
 	db *sql.DB
+
+	mu        sync.Mutex
+	lastTouch map[string]time.Time // key id -> last persisted last_used_at touch
 }
 
+// lastUsedTouchInterval throttles last_used_at writes: a hot key persists
+// its usage marker at most once per interval instead of on every request.
+const lastUsedTouchInterval = time.Minute
+
 func NewAPIKeyValidator(db *sql.DB) *APIKeyValidator {
-	return &APIKeyValidator{db: db}
+	return &APIKeyValidator{db: db, lastTouch: map[string]time.Time{}}
 }
 
 // Validate returns the authenticated tenant for callers that do not need
@@ -335,19 +344,21 @@ func (v *APIKeyValidator) Validate(ctx context.Context, apiKey string) (tenantID
 
 // ValidatePrincipal authenticates an API key and loads its scopes. Keys whose
 // revoked_at is set are rejected. Scopes arrive comma-joined so the query
-// stays driver-agnostic under database/sql.
+// stays driver-agnostic under database/sql. A successful validation also
+// touches the key's last_used_at, throttled to one write per key per minute.
 func (v *APIKeyValidator) ValidatePrincipal(ctx context.Context, apiKey string) (Principal, error) {
 	if len(apiKey) < 8 {
 		return Principal{}, fmt.Errorf("invalid api key format")
 	}
 	var (
 		p         Principal
+		keyID     string
 		scopesRaw string
 	)
 	err := v.db.QueryRowContext(ctx,
-		`SELECT tenant_id, array_to_string(scopes, ','), bound_agent_id FROM api_keys WHERE prefix = $1 AND key_hash = $2 AND revoked_at IS NULL`,
+		`SELECT id, tenant_id, array_to_string(scopes, ','), bound_agent_id FROM api_keys WHERE prefix = $1 AND key_hash = $2 AND revoked_at IS NULL`,
 		apiKey[:8], hashKey(apiKey),
-	).Scan(&p.TenantID, &scopesRaw, &p.BoundAgentID)
+	).Scan(&keyID, &p.TenantID, &scopesRaw, &p.BoundAgentID)
 	if err == sql.ErrNoRows {
 		return Principal{}, fmt.Errorf("invalid api key")
 	}
@@ -358,7 +369,32 @@ func (v *APIKeyValidator) ValidatePrincipal(ctx context.Context, apiKey string) 
 		p.Scopes = strings.Split(scopesRaw, ",")
 	}
 	p.KeyPrefix = apiKey[:8] + "..."
+	v.touchLastUsed(ctx, keyID)
 	return p, nil
+}
+
+// shouldTouch reports whether last_used_at should be persisted for keyID
+// now — at most once per key per touch interval.
+func (v *APIKeyValidator) shouldTouch(keyID string, now time.Time) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.lastTouch == nil {
+		v.lastTouch = map[string]time.Time{}
+	}
+	if last, ok := v.lastTouch[keyID]; ok && now.Sub(last) < lastUsedTouchInterval {
+		return false
+	}
+	v.lastTouch[keyID] = now
+	return true
+}
+
+// touchLastUsed persists the usage marker. Best-effort: a failed update is
+// dropped without affecting authentication; the next interval retries.
+func (v *APIKeyValidator) touchLastUsed(ctx context.Context, keyID string) {
+	if !v.shouldTouch(keyID, time.Now()) {
+		return
+	}
+	_, _ = v.db.ExecContext(ctx, `UPDATE api_keys SET last_used_at = now() WHERE id = $1`, keyID)
 }
 
 // InjectPrincipal validates the key and stores the Principal in ctx.
